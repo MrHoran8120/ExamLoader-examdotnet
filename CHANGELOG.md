@@ -13,6 +13,9 @@ Version numbers are MAJOR.MINOR.PATCH:
   END OF STIMULUS bars, then the questions as parts a), b), c), each with its own marks, rubric and sample
   answer. The AI instructions ask for a stimulus instead of one question with parts (a), (b), (c).
   Existing question files still work.
+* Fixes multiple-choice questions after Exam.net's late-November update: questions with one correct answer
+  are set to **Single select** again (students choose one option). Exam.net now makes new questions
+  Multiple select by default, so without this fix students could tick several options.
 * The app no longer navigates away from an Exam.net page that isn't ready (for example a new exam before
   **Use question types** is chosen). It reports the problem and leaves the page alone.
 * Banded rubrics and sample answers now look like HSC marking guidelines: a shaded Criteria | Marks

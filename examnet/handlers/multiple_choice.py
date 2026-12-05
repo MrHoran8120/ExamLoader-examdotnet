@@ -1,3 +1,4 @@
+import re
 import time
 
 MULTIPLE_CHOICE_TYPES = {
@@ -209,10 +210,55 @@ def _add_options(automator, options):
         )
 
 
+SELECTION_TYPE_GROUP = '[role="group"][aria-label="Selection type"]'
+
+
+def _set_selection_type_buttons(automator, target_label):
+    """Exam.net's current editor (since late Nov 2026): a 'Selection type' button group with
+    'Multiple select' (the default) and 'Single select' buttons that report aria-pressed.
+    Returns True when set, False when it could not be set, None when the group isn't there."""
+    group = automator.page.locator(f"{SELECTION_TYPE_GROUP}:visible").last
+    try:
+        if group.count() == 0:
+            return None
+    except Exception:
+        return None
+    button = group.locator("button", has_text=re.compile(rf"^\s*{target_label}\s*$", re.IGNORECASE)).first
+
+    def pressed():
+        try:
+            return button.get_attribute("aria-pressed", timeout=2000) == "true"
+        except Exception:
+            return False
+
+    if pressed():
+        automator.logger.debug("%s mode already active.", target_label.title())
+        return True
+    try:
+        button.scroll_into_view_if_needed()
+        button.click(timeout=4000)
+    except Exception as e:
+        automator.logger.warning("Could not click '%s': %s", target_label, e)
+        return False
+    for _ in range(10):
+        if pressed():
+            automator.logger.debug("Switched mode to %s.", target_label)
+            return True
+        automator.page.wait_for_timeout(150)
+    automator.logger.warning("Clicked '%s' but Exam.net did not switch to it.", target_label)
+    return False
+
+
 def _set_selection_mode(automator, single_select=True, idx=None, question=None):
     automator.page.wait_for_timeout(500)
     target_label = "single select" if single_select else "multiple select"
     idx_str = f"Question {idx}" if idx is not None else "Question unknown"
+
+    result = _set_selection_type_buttons(automator, target_label)
+    if result is not None:
+        return result
+
+    # Older editor: an icon-toggle row.
 
     def locate_mode_row():
         row_selectors = [
