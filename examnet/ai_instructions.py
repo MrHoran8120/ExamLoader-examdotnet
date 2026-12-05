@@ -75,6 +75,11 @@ Every question has `question_id` (your label, e.g. "MC-001") and `question_type`
 - `long_answer`: `question_text`, optional `answer_options` with `sample_answer` (string) and
   `rubric` (a string, or a banded rubric as in the example), optional `suggested_word_count`
   ({{"recommended": "150-200"}}).
+  Write banded rubrics in the style of NSW HSC marking guidelines: one band for every mark from the
+  top mark down to 1, highest first; criteria that start with a verb (Explains, Outlines,
+  Identifies, Provides some relevant information); AND/OR in capitals inside criteria. When a band
+  can be earned in two ways, put the criterion `"OR"` between the two groups of criteria. Write the
+  sample answer as prose paragraphs separated by a blank line (`\\n\\n`).
 - `python_program`: like `long_answer`, for questions students answer by writing Python in
   Exam.net's programming tool. No `suggested_word_count`.
 

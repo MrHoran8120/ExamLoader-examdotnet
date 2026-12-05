@@ -189,9 +189,23 @@ def build_question_schema():
                             ],
                         },
                         {
+                            "marks": 4,
+                            "criteria": [
+                                "<Criterion for one way to earn 4 marks>",
+                                "OR",
+                                "<Criterion for another way to earn 4 marks>",
+                            ],
+                        },
+                        {
                             "marks": 3,
                             "criteria": [
                                 "<Mid-band criterion>",
+                            ],
+                        },
+                        {
+                            "marks": 2,
+                            "criteria": [
+                                "<Low-mid-band criterion>",
                             ],
                         },
                         {

@@ -208,7 +208,9 @@ Supported question types:
 * `long_answer`:
   * `question_text` (string)
   * optional `answer_options.sample_answer`
-  * optional `answer_options.rubric`
+  * optional `answer_options.rubric`: plain text, or a banded rubric (`"format": "banded"`) that is laid
+    out like an HSC marking guideline: a Criteria | Marks table with bullet points, highest band first.
+    Put `"OR"` as a criterion to split a band into two alternatives
   * optional `mark.points`
 * `python_program` (a free-text question students answer in exam.net's programming tool):
   * same fields as `long_answer`, without `suggested_word_count` (it is ignored if present)

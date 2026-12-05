@@ -3,6 +3,7 @@ import html
 import json
 import logging
 import os
+import re
 import sys
 import time
 
@@ -1838,6 +1839,30 @@ def flatten_newlines_for_single_line_input(text_value):
     return " ".join(text.split()).strip()
 
 
+RUBRIC_HEADER_STYLE = "background-color:#e7e6e6;font-weight:bold;"
+RUBRIC_OR_MARKER = "OR"
+
+
+def build_rubric_criteria_html(criteria_items):
+    """Bullet lists in HSC marking-guideline style. A criterion that is exactly "OR" splits the band
+    into alternative groups, shown as separate bullet lists with OR between them."""
+    if not isinstance(criteria_items, list):
+        criteria_items = [criteria_items] if str(criteria_items or "").strip() else []
+
+    groups = [[]]
+    for item in criteria_items:
+        text = str(item).strip()
+        if not text:
+            continue
+        if text.upper() == RUBRIC_OR_MARKER:
+            groups.append([])
+        else:
+            groups[-1].append(f"<li>{html.escape(text)}</li>")
+
+    lists = [f"<ul>{''.join(group)}</ul>" for group in groups if group]
+    return f"<p>{RUBRIC_OR_MARKER}</p>".join(lists)
+
+
 def build_rubric_html(rubric_payload):
     if not isinstance(rubric_payload, dict):
         return None
@@ -1846,21 +1871,18 @@ def build_rubric_html(rubric_payload):
         rows = []
         for band in rubric_payload.get("bands", []):
             marks = html.escape(str(band.get("marks", "")).strip())
-            criteria_items = band.get("criteria", [])
-            if isinstance(criteria_items, list):
-                items = [f"<li>{html.escape(str(item))}</li>" for item in criteria_items if str(item).strip()]
-            elif criteria_items:
-                items = [f"<li>{html.escape(str(criteria_items))}</li>"]
-            else:
-                items = []
-
-            criteria_html = f"<ul>{''.join(items)}</ul>" if items else ""
-            rows.append(f"<tr><td>{criteria_html}</td><td>{marks}</td></tr>")
+            criteria_html = build_rubric_criteria_html(band.get("criteria", []))
+            rows.append(
+                f"<tr><td style='vertical-align:middle;'>{criteria_html}</td>"
+                f"<td style='text-align:center;vertical-align:middle;'>{marks}</td></tr>"
+            )
 
         parts = [
-            "<p><strong>Rubric</strong></p>",
             "<table border='1' cellpadding='6' cellspacing='0' style='border-collapse:collapse;width:100%;'>",
-            "<thead><tr><th>Criteria</th><th>Marks</th></tr></thead>",
+            "<thead><tr>",
+            f"<th style='text-align:left;{RUBRIC_HEADER_STYLE}'>Criteria</th>",
+            f"<th style='width:12%;text-align:center;{RUBRIC_HEADER_STYLE}'>Marks</th>",
+            "</tr></thead>",
             f"<tbody>{''.join(rows)}</tbody>",
             "</table>",
         ]
@@ -1880,6 +1902,18 @@ def preserve_leading_indent(line):
     return "&nbsp;" * (len(expanded) - len(stripped)) + stripped
 
 
+def build_sample_answer_paragraphs(answer_text):
+    """One <p> per blank-line-separated paragraph; single line breaks stay as <br/>. Leading
+    indentation (e.g. Python code) is kept, since HTML would otherwise collapse it."""
+    text = str(answer_text or "").strip().replace("\r\n", "\n").replace("\r", "\n")
+    paragraphs = [block for block in re.split(r"\n\s*\n", text) if block.strip()]
+    rendered = []
+    for block in paragraphs:
+        lines = html.escape(block).split("\n")
+        rendered.append(f"<p>{'<br/>'.join(preserve_leading_indent(line) for line in lines)}</p>")
+    return "".join(rendered)
+
+
 def build_answer_options_html(rubric_text, answer_text, rubric_is_html=False):
     parts = []
     if str(rubric_text or "").strip():
@@ -1892,11 +1926,8 @@ def build_answer_options_html(rubric_text, answer_text, rubric_is_html=False):
             parts.append(f"<p>{rubric_html}</p>")
 
     if str(answer_text or "").strip():
-        parts.append("<p><strong>Sample answer</strong></p>")
-        sample_lines = html.escape(str(answer_text or "").strip()).splitlines()
-        # Keep leading indentation (e.g. Python code) which HTML would otherwise collapse.
-        sample_html = "<br/>".join(preserve_leading_indent(line) for line in sample_lines if line is not None)
-        parts.append(f"<p>{sample_html}</p>")
+        parts.append("<p><strong><em>Sample answer:</em></strong></p>")
+        parts.append(build_sample_answer_paragraphs(answer_text))
     return "".join(parts)
 
 

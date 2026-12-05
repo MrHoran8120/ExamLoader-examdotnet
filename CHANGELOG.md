@@ -6,6 +6,12 @@ Version numbers are MAJOR.MINOR.PATCH:
 * **MINOR** (1.1.0): new features such as a new question type. Existing question files still work.
 * **MAJOR** (2.0.0): existing question files (JSON) would need changing.
 
+## Unreleased
+
+* Banded rubrics and sample answers now look like HSC marking guidelines: a shaded Criteria | Marks
+  table with centred marks, `"OR"` between alternative criteria in a band, and a bold italic
+  "Sample answer:" heading followed by separate paragraphs.
+
 ## 1.2.1 (2026-11-04)
 
 * List match questions are always worth 1 mark per correct match. Exam.net scores each pair separately,
