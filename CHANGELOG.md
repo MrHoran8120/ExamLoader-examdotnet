@@ -6,7 +6,7 @@ Version numbers are MAJOR.MINOR.PATCH:
 * **MINOR** (1.1.0): new features such as a new question type. Existing question files still work.
 * **MAJOR** (2.0.0): existing question files (JSON) would need changing.
 
-## Unreleased
+## 1.3.0 (2026-12-06)
 
 * New `stimulus` question type: shared material (a scenario, data, code or image) followed by the questions
   that use it. In Exam.net it becomes one numbered question: the stimulus between START OF STIMULUS and

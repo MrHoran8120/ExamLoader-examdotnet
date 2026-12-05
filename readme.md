@@ -411,7 +411,7 @@ To add a new `question_type`:
 ## Tests
 
 ```bash
-python -m unittest test_cli test_automator test_browser test_updates test_images
+python -m unittest test_cli test_automator test_browser test_updates test_images test_stimulus
 ```
 
 ## Building the Windows app

@@ -28,7 +28,7 @@ fi
 if [ "${1:-}" != "--skip-tests" ]; then
     echo "Running unit tests ..."
     # test_browser's Windows install-path test only passes on Windows.
-    "$VENV_PY" -m unittest test_cli test_automator test_updates
+    "$VENV_PY" -m unittest test_cli test_automator test_updates test_stimulus
 fi
 
 VERSION=$("$VENV_PY" -c "import examnet; print(examnet.__version__)")
