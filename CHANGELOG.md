@@ -8,6 +8,13 @@ Version numbers are MAJOR.MINOR.PATCH:
 
 ## Unreleased
 
+* New `stimulus` question type: shared material (a scenario, data, code or image) followed by the questions
+  that use it. In Exam.net it becomes one numbered question: the stimulus between START OF STIMULUS and
+  END OF STIMULUS bars, then the questions as parts a), b), c), each with its own marks, rubric and sample
+  answer. The AI instructions ask for a stimulus instead of one question with parts (a), (b), (c).
+  Existing question files still work.
+* The app no longer navigates away from an Exam.net page that isn't ready (for example a new exam before
+  **Use question types** is chosen). It reports the problem and leaves the page alone.
 * Banded rubrics and sample answers now look like HSC marking guidelines: a shaded Criteria | Marks
   table with centred marks, `"OR"` between alternative criteria in a band, and a bold italic
   "Sample answer:" heading followed by separate paragraphs.

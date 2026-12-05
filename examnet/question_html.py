@@ -131,8 +131,10 @@ def _set_code_view(page, button, want_open, timeout_ms):
     return _code_view_open(page) == want_open
 
 
-def fill_question_html(page, question_text, logger, timeout_ms=2500):
-    """Enter question_text as HTML through the question editor's Code View.
+def fill_question_html(page, question_text, logger, timeout_ms=2500, html_text=None):
+    """Enter question_text as HTML through the question editor's Code View. html_text, when
+    given, is entered as-is instead of the HTML built from question_text; question_text must
+    then hold the same words, since it is used to check the result.
 
     Returns True on verified success. Returns False (leaving Code View closed) when any step
     fails, so the caller can fall back to plain text.
@@ -155,7 +157,9 @@ def fill_question_html(page, question_text, logger, timeout_ms=2500):
             logger.debug("Question editor Code View did not open; using plain text.")
             return False
 
-        page.locator("textarea.fr-code:visible").last.fill(question_text_to_html(question_text), timeout=timeout_ms)
+        page.locator("textarea.fr-code:visible").last.fill(
+            html_text or question_text_to_html(question_text), timeout=timeout_ms
+        )
 
         if not _set_code_view(page, button, False, timeout_ms):
             logger.debug("Question editor Code View did not close; using plain text.")
@@ -165,7 +169,7 @@ def fill_question_html(page, question_text, logger, timeout_ms=2500):
         expected = _normalize(strip_markdown_code_marks(question_text))
         current = _normalize(editor.inner_text(timeout=timeout_ms))
         if expected and expected in current:
-            logger.info("Filled question text with formatted code via Code View.")
+            logger.info("Filled question text as HTML via Code View.")
             return True
         logger.debug(
             "Code View fill mismatch. Expected (partial): '%s...', found (partial): '%s...'",

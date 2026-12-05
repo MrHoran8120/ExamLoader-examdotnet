@@ -22,21 +22,31 @@ from .question_html import fill_question_html, has_code_marks, strip_markdown_co
 
 from .handlers import (
     FILL_GAPS_TYPES,
+    INFORMATION_BLOCK_TYPES,
     LIST_MATCH_TYPES,
     LONG_ANSWER_TYPES,
     MULTIPLE_CHOICE_TYPES,
     PYTHON_PROGRAM_TYPES,
+    STIMULUS_TYPES,
+    SUBQUESTION_KEY,
+    SUB_QUESTION_TYPES,
     SUPPORTED_QUESTION_TYPES,
+    SUPPORTED_TYPES_TEXT,
+    expand_stimulus_groups,
     process_fill_gaps_question,
+    process_information_block,
     process_list_match_question,
     process_long_answer_question,
     process_multiple_choice_question,
     process_python_program_question,
+    stimulus_image_part,
     validate_fill_gaps,
+    validate_information_block,
     validate_list_match,
     validate_long_answer,
     validate_multiple_choice,
     validate_python_program,
+    validate_stimulus_fields,
 )
 
 
@@ -70,6 +80,8 @@ class ExamNetAutomator:
         self.base_dir = os.path.dirname(self.json_file)
         self.package_temp_dir = None
         self.pending_images = {}
+        self.next_as_subquestion = False
+        self.group_question_id = None
         self.interactive = interactive
         self.max_attempts = max(1, int(max_attempts))
         self.stop_on_error = bool(stop_on_error)
@@ -206,20 +218,24 @@ class ExamNetAutomator:
                 self.page = self.context.new_page()
 
         if "exam.net" not in self.page.url or not self.is_question_creation_ready():
-            self.page.goto("https://exam.net")
-            self.logger.debug("Navigated to exam.net.")
+            # Never navigate away from an exam.net page: it may be the teacher's exam, just not ready yet.
+            if "exam.net" not in self.page.url:
+                self.page.goto("https://exam.net")
+                self.logger.debug("Navigated to exam.net.")
             if self.interactive and self.confirm:
                 if not self.confirm(
                     "Log in to exam.net in the Chrome window and open your exam "
-                    "so the 'Create question' button is visible.\n\nClick OK to continue."
+                    "so the 'Create question' button is visible (close the student preview if it is open)."
+                    "\n\nClick OK to continue."
                 ):
                     raise RuntimeError("Run canceled by user at login prompt.")
             elif self.interactive:
                 input("Press ENTER to continue after you have completed the login and setup... ")
             else:
                 raise RuntimeError(
-                    "Browser is not ready for automation (missing 'Create question' control or question-type chooser). "
-                    "Run in interactive mode to complete login/setup first."
+                    "Browser is not ready for automation (missing 'Create question' control or question-type chooser"
+                    + ("; close the student preview first" if self.is_student_preview_open() else "")
+                    + "). Run in interactive mode to complete login/setup first."
                 )
         else:
             self.logger.debug("Using existing exam.net page with question creation controls available.")
@@ -231,6 +247,7 @@ class ExamNetAutomator:
             '[data-testid="select-fillGaps"]:visible',
             '[data-testid="select-matchItems"]:visible',
             '[data-testid="select-freeText"]:visible',
+            '[data-testid="select-informationBlock"]:visible',
         ]
         for selector in selectors:
             try:
@@ -240,7 +257,13 @@ class ExamNetAutomator:
                 continue
         return False
 
+    def is_student_preview_open(self):
+        # The student preview covers the editor: its buttons are still found but clicks land on the preview.
+        return "#preview-exam" in (self.page.url or "")
+
     def is_question_creation_ready(self):
+        if self.is_student_preview_open():
+            return False
         try:
             has_create_btn = (
                 self.page.locator('button:has-text("Create question"):visible').count() > 0
@@ -391,6 +414,9 @@ class ExamNetAutomator:
         if raw_type:
             return raw_type
 
+        if "stimulus_text" in question:
+            return "stimulus"
+
         if isinstance(question.get("options"), list) and ("answer" in question or "answers" in question):
             return "multiple_choice"
         if isinstance(question.get("gaps"), list):
@@ -399,24 +425,42 @@ class ExamNetAutomator:
             return "list_match"
         return "long_answer"
 
-    def validate_question(self, question, index):
-        errors = self._validate_question_fields(question, index)
+    @classmethod
+    def is_stimulus(cls, question):
+        return isinstance(question, dict) and cls.normalize_question_type(question) in STIMULUS_TYPES
+
+    def validate_question(self, question, index, idx_label=None, in_stimulus=False):
+        idx_label = idx_label or f"Question {index}"
+        if self.is_stimulus(question):
+            if in_stimulus:
+                return [f"{idx_label}: a stimulus cannot contain another stimulus."]
+            return self._validate_stimulus(question, idx_label)
+        errors = self._validate_question_fields(question, idx_label, in_stimulus)
         if isinstance(question, dict):
-            errors.extend(validate_question_images(question, f"Question {index}", self.base_dir))
+            errors.extend(validate_question_images(question, idx_label, self.base_dir))
         return errors
 
-    def _validate_question_fields(self, question, index):
-        idx_label = f"Question {index}"
+    def _validate_stimulus(self, question, idx_label):
+        errors = validate_stimulus_fields(question, idx_label, self._is_non_empty_string)
+        errors.extend(validate_question_images(stimulus_image_part(question), f"{idx_label} (stimulus)", self.base_dir))
+        sub_questions = question.get("questions")
+        if isinstance(sub_questions, list):
+            for part, sub_question in enumerate(sub_questions, start=1):
+                errors.extend(
+                    self.validate_question(sub_question, None, f"{idx_label}, stimulus question {part}", in_stimulus=True)
+                )
+        return errors
+
+    def _validate_question_fields(self, question, idx_label, in_stimulus=False):
         if not isinstance(question, dict):
             return [f"{idx_label}: must be an object."]
 
         qtype = self.normalize_question_type(question)
         raw_qtype = question.get("question_type")
         if raw_qtype is not None and qtype not in SUPPORTED_QUESTION_TYPES:
-            return [
-                f"{idx_label}: unsupported question_type '{raw_qtype}'. "
-                "Supported: multiple_choice, fill_gaps, long_answer, list_match, python_program."
-            ]
+            return [f"{idx_label}: unsupported question_type '{raw_qtype}'. Supported: {SUPPORTED_TYPES_TEXT}."]
+        if in_stimulus and qtype not in SUB_QUESTION_TYPES:
+            return [f"{idx_label}: a '{raw_qtype}' cannot go inside a stimulus."]
 
         if qtype in MULTIPLE_CHOICE_TYPES:
             return validate_multiple_choice(question, idx_label, self._is_non_empty_string, self._validate_points)
@@ -428,11 +472,13 @@ class ExamNetAutomator:
             return validate_long_answer(question, idx_label, self._is_non_empty_string, self._validate_points)
         if qtype in PYTHON_PROGRAM_TYPES:
             return validate_python_program(question, idx_label, self._is_non_empty_string, self._validate_points)
+        if qtype in INFORMATION_BLOCK_TYPES:
+            return validate_information_block(question, idx_label, self._is_non_empty_string)
 
-        return [
-            f"{idx_label}: unsupported normalized type '{qtype}'. "
-            "Supported: multiple_choice, fill_gaps, long_answer, list_match, python_program."
-        ]
+        return [f"{idx_label}: unsupported normalized type '{qtype}'. Supported: {SUPPORTED_TYPES_TEXT}."]
+
+    def expand_stimulus_groups(self, questions):
+        return expand_stimulus_groups(questions, self.is_stimulus)
 
     def validate_questions(self, questions):
         if not isinstance(questions, list) or not questions:
@@ -446,7 +492,65 @@ class ExamNetAutomator:
             details = "\n".join(f"- {msg}" for msg in all_errors)
             raise ValueError(f"Validation failed for '{os.path.basename(self.json_file)}':\n{details}")
 
+    def sub_question_ids(self):
+        """exam.net ids of every item in the exam, e.g. '24446205_41' (question id, then item number).
+        Every question, information block and subquestion is one such item."""
+        return set(
+            self.page.evaluate(
+                """() => Array.from(document.querySelectorAll('[data-testid^="sub-question-preview_"]'))
+                    .map(e => e.getAttribute('data-testid').slice('sub-question-preview_'.length))"""
+            )
+        )
+
+    def remember_group_question(self, ids_before):
+        """After saving a stimulus's information block: note the question it created, so the
+        group's questions are added to it as subquestions."""
+        new_ids = self.sub_question_ids() - set(ids_before)
+        question_ids = {item_id.split("_")[0] for item_id in new_ids}
+        if len(question_ids) != 1:
+            raise RuntimeError(
+                f"Could not tell which exam.net question the information block was saved in (new items: {sorted(new_ids)})."
+            )
+        self.group_question_id = question_ids.pop()
+        self.logger.debug("Stimulus information block is exam.net question %s.", self.group_question_id)
+
+    def click_add_subquestion(self):
+        """Open the question-type chooser for a new subquestion of the current stimulus's question."""
+        self.select_exam_editor_page()
+        if self.is_question_editor_open():
+            raise RuntimeError("Refusing to add a subquestion while another question editor is still open.")
+        if not self.group_question_id:
+            raise RuntimeError(
+                "This question belongs to a stimulus, but its information block was not created in this run. "
+                "To resume, start from the stimulus's information block."
+            )
+        handle = self.page.evaluate_handle(
+            """(questionId) => {
+                const item = document.querySelector(`[data-testid^="sub-question-preview_${questionId}_"]`);
+                const card = item && item.closest('[data-testid="question"]');
+                const button = card && card.querySelector('button.QuestionPreview__footer__add-subquestion');
+                if (button) button.scrollIntoView({block: 'center'});
+                return button || null;
+            }""",
+            self.group_question_id,
+        ).as_element()
+        if handle is None:
+            raise RuntimeError(f"Could not find the 'Subquestion' button of exam.net question {self.group_question_id}.")
+        self.page.wait_for_timeout(300)
+        handle.click(timeout=5000)
+        deadline = time.time() + 10
+        while time.time() < deadline:
+            if self.is_question_type_chooser_open():
+                self.page.wait_for_timeout(200)
+                self.logger.debug("Opened the question-type chooser for a subquestion.")
+                return
+            self.page.wait_for_timeout(250)
+        raise RuntimeError("Clicked 'Subquestion' but the question-type chooser did not open.")
+
     def click_create_question(self):
+        if self.next_as_subquestion:
+            self.click_add_subquestion()
+            return
         self.select_exam_editor_page()
         self._clear_create_button_debug_highlight()
         if self.is_question_editor_open():
@@ -793,10 +897,16 @@ class ExamNetAutomator:
             f"URL={self.page.url} counts={counts} Last error: {last_error}"
         )
 
-    def fill_question_text(self, question_text):
+    def fill_question_text(self, question_text, question_html=None):
+        """question_html (optional) is entered instead when the editor accepts it; question_text is
+        the plain-text version with the same words, used to check the result and as the fallback."""
         question_selector = '[data-testid="question-formulation-input"] div.fr-element.fr-view[contenteditable="true"]'
         self.page.wait_for_selector(question_selector, state="visible")
-        if not (has_code_marks(question_text) and fill_question_html(self.page, question_text, self.logger)):
+        if question_html:
+            filled = fill_question_html(self.page, question_text, self.logger, html_text=question_html)
+        else:
+            filled = has_code_marks(question_text) and fill_question_html(self.page, question_text, self.logger)
+        if not filled:
             question_text = strip_markdown_code_marks(question_text)
             self.page.locator(question_selector).locator(":visible").last.fill(question_text)
             self.logger.debug("Filled in question text.")
@@ -882,10 +992,13 @@ class ExamNetAutomator:
     def process_question(self, question, idx=None):
         # Read by fill_question_text (and the long-answer probe) once the question text is in.
         self.pending_images = resolve_question_images(question, self.base_dir)
+        # Questions of a stimulus group go in as subquestions of the information block's question.
+        self.next_as_subquestion = bool(question.get(SUBQUESTION_KEY))
         try:
             self._process_question_by_type(question, idx)
         finally:
             self.pending_images = {}
+            self.next_as_subquestion = False
 
     def _process_question_by_type(self, question, idx=None):
         normalized_type = self.normalize_question_type(question)
@@ -911,10 +1024,12 @@ class ExamNetAutomator:
         if normalized_type in PYTHON_PROGRAM_TYPES:
             process_python_program_question(self, question, normalized_type)
             return
+        if normalized_type in INFORMATION_BLOCK_TYPES:
+            process_information_block(self, question, normalized_type)
+            return
 
         raise ValueError(
-            f"Unsupported question_type '{question.get('question_type')}'. "
-            "Supported: multiple_choice, fill_gaps, long_answer, list_match, python_program."
+            f"Unsupported question_type '{question.get('question_type')}'. Supported: {SUPPORTED_TYPES_TEXT}."
         )
 
     def _attempt_recover_from_question_error(self):
@@ -990,6 +1105,8 @@ class ExamNetAutomator:
 
         questions = self.load_questions()
         self.validate_questions(questions)
+        # Each stimulus becomes an information block followed by its questions; numbering below is in run order.
+        questions = self.expand_stimulus_groups(questions)
         if self.start_index > len(questions):
             raise ValueError(
                 f"--start-index {self.start_index} is beyond the {len(questions)} loaded questions."
@@ -1003,7 +1120,10 @@ class ExamNetAutomator:
         # new questions in sequence, and reversing here can cause the runner
         # to populate the wrong editor state with the next question's content.
         processing_list = list(enumerate(questions, start=1))[self.start_index - 1:]
-        expected_final_count = existing_count + len(processing_list)
+        # Questions of a stimulus are subquestions: they do not add to exam.net's question count.
+        expected_final_count = existing_count + sum(
+            1 for _, question in processing_list if not question.get(SUBQUESTION_KEY)
+        )
         if self.start_index > 1:
             self.logger.info(
                 "Resuming at question %s; skipping %s earlier payload question(s).",
@@ -1056,7 +1176,13 @@ class ExamNetAutomator:
             
             failed_path = data_file("failed_questions.json")
             with open(failed_path, "w", encoding="utf-8") as f:
-                json.dump([fitem["question"] for fitem in failed], f, indent=2, ensure_ascii=False)
+                # Drop the run's internal keys, so each failed item loads again as an ordinary question.
+                json.dump(
+                    [{k: v for k, v in fitem["question"].items() if not k.startswith("_")} for fitem in failed],
+                    f,
+                    indent=2,
+                    ensure_ascii=False,
+                )
             self.logger.error(
                 "Completed with %s failure(s). Failed question indexes: %s. Saved payload to %s",
                 len(failed),

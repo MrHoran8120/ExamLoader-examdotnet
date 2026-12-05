@@ -89,7 +89,10 @@ def build_parser():
         "--start-index",
         type=int,
         default=1,
-        help="Start at this 1-based question index (use with --allow-existing-questions to resume a partial run).",
+        help=(
+            "Start at this 1-based item in run order (use with --allow-existing-questions to resume a partial run). "
+            "A stimulus counts as its information block followed by one item per question in it."
+        ),
     )
     parser.add_argument(
         "--bypass-json-precheck",
@@ -236,6 +239,46 @@ def build_question_schema():
             "mark": {
                 "points": 4,
             },
+        },
+        {
+            "question_id": "STIM-001",
+            "question_type": "stimulus",
+            "stimulus_text": "<Stimulus shared by the questions below: a scenario, data, code or image>",
+            "questions": [
+                {
+                    "question_id": "STIM-001-A",
+                    "question_type": "long_answer",
+                    "question_text": "<Part a), which uses the stimulus>",
+                    "answer_options": {
+                        "rubric": {
+                            "format": "banded",
+                            "bands": [
+                                {"marks": 2, "criteria": ["<Top-band criterion for part a)>"]},
+                                {"marks": 1, "criteria": ["<Low-band criterion for part a)>"]},
+                            ],
+                        },
+                        "sample_answer": "<Sample answer for part a)>",
+                    },
+                    "mark": {
+                        "points": 2,
+                    },
+                },
+                {
+                    "question_id": "STIM-001-B",
+                    "question_type": "multiple_choice",
+                    "question": "<Part b), which uses the stimulus>",
+                    "options": [
+                        "<Option A>",
+                        "<Option B>",
+                        "<Option C>",
+                        "<Option D>",
+                    ],
+                    "answer": "<Option A>",
+                    "mark": {
+                        "points": 1,
+                    },
+                },
+            ],
         },
     ]
 

@@ -82,8 +82,17 @@ Every question has `question_id` (your label, e.g. "MC-001") and `question_type`
   sample answer as prose paragraphs separated by a blank line (`\\n\\n`).
 - `python_program`: like `long_answer`, for questions students answer by writing Python in
   Exam.net's programming tool. No `suggested_word_count`.
+- `stimulus`: shared material (a scenario, data, code or image) used by several questions.
+  `stimulus_text` holds the material and `questions` holds the questions that use it, in order,
+  each written exactly like a question of its own type (any type above except `stimulus`), with
+  its own `mark`, rubric and sample answer. The stimulus itself has no `mark`. Exam.net shows it
+  as one numbered question: the stimulus, then the questions as parts a), b), c) (at most 26).
+  Use a stimulus whenever two or more questions depend on the same material, instead of writing
+  one question with parts (a), (b), (c). Don't start each question with "(a)" or "Refer to the
+  stimulus": the app adds the part letters and the instruction. A question may refer to an
+  earlier one as "part a)".
 
-Every question except `list_match` may have `"mark": {{"points": N}}`.
+Every question except `list_match` and `stimulus` may have `"mark": {{"points": N}}`.
 
 Text rules:
 - Put line breaks in text as `\\n`. Use plain text, not HTML or Markdown headings.
@@ -92,8 +101,9 @@ Text rules:
 
 ## Images
 
-Images can only go in the question text (`question` or `question_text`), never in options, pairs,
-gaps or answers.
+Images can only go in the question text (`question` or `question_text`) or a stimulus's
+`stimulus_text`, never in options, pairs, gaps or answers. An image used by several questions
+belongs in the stimulus, with `images` on the stimulus.
 
 1. Put a marker on its own line where the image belongs: `[[image:name]]`. A question may have
    several images, between paragraphs or after the text.
@@ -127,7 +137,8 @@ how an image is used; its zip would contain images/canteen.png.)
 
 ## Before you return the file, check
 
-- Every question has a valid `question_type` and the fields listed for it.
+- Every question has a valid `question_type` and the fields listed for it, including each question
+  inside a stimulus.
 - Every `answer`/`answers` is copied exactly from `options`.
 - Every fill_gaps question has exactly as many `gaps` as `___` markers.
 - Every `[[image:name]]` has a matching `images` entry, and every file is in `images/` in the zip.

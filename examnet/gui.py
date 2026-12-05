@@ -269,13 +269,15 @@ class ExamNetGui:
         finally:
             automator.close_input()
 
+        questions = automator.expand_stimulus_groups(questions)
         counts = Counter(automator.normalize_question_type(q) for q in questions)
         summary = "\n".join(f"  {qtype}: {n}" for qtype, n in sorted(counts.items()))
         image_count = sum(len(q.get("images") or {}) for q in questions)
         if image_count:
             summary += f"\n\n  images: {image_count}"
-        self.status.set(f"Validation passed: {len(questions)} question(s).")
-        messagebox.showinfo("Validation passed", f"{len(questions)} question(s) are valid:\n\n{summary}")
+        question_count = len(questions) - counts.get("information_block", 0)
+        self.status.set(f"Validation passed: {question_count} question(s).")
+        messagebox.showinfo("Validation passed", f"{question_count} question(s) are valid:\n\n{summary}")
 
     def _copy_ai_instructions(self):
         self.root.clipboard_clear()

@@ -35,12 +35,16 @@ You need **Google Chrome** or **Microsoft Edge** in your Applications folder.
 
 1. Start **ExamLoader for Exam.net**. A browser window opens on Exam.net: log in and open the exam you want to add
    questions to. (This is a separate browser window from your usual one, so you only need to log in the first time.)
+   For a new exam, choose **Use question types** first, so the **Create question** button shows.
 2. In ExamLoader, choose your questions file (**Browse...**: a `.json` file, or a `.zip` exam package with
    images) or copy the JSON from your AI chat and click **Paste from clipboard**. Click **Copy AI instructions**
    and paste them into a Claude Project's instructions (or the start of a chat): the AI then knows exactly what
    to hand back, including images. See [Images](#images).
 3. Click **Validate** to check the questions, then **Start**. Watch the log; click
    **Stop after current question** if you need to stop.
+
+Questions that share a stimulus (a case study, diagram or data) go into Exam.net as one question with parts
+a), b), c), each with its own marks, rubric and sample answer. The AI instructions ask for this automatically.
 
 Try it on a practice exam first. ExamLoader tells you when a newer version is available: Exam.net occasionally
 changes its pages, and updates fix that. Something not working? [Report a problem](https://github.com/MrHoran8120/ExamLoader-examdotnet/issues/new/choose).
@@ -216,12 +220,17 @@ Supported question types:
   * same fields as `long_answer`, without `suggested_word_count` (it is ignored if present)
   * the reminder "STUDENTS MUST OPEN THE PROGRAMMING TOOL ON THE LEFT OF THE SCREEN TO COMPLETE THIS QUESTION"
     is appended to the question text automatically
+* `stimulus` (shared material for several questions, see [Stimulus](#stimulus)):
+  * `stimulus_text` (string), optional `images`
+  * `questions`: array of 1-26 questions of the types above, each with its own marks, rubric and sample answer
+  * no `mark` of its own
 
 If `question_type` is omitted, the script infers it:
 
 * with `options` + `answer`/`answers` -> multiple-choice
 * with `gaps` -> fill-gaps
 * with `pairs`/`matches`/`list_match_pairs` -> list-match
+* with `stimulus_text` -> stimulus
 * otherwise -> long-answer
 
 ### Example
@@ -302,9 +311,41 @@ print(total / 5)"
 ]
 ```
 
+### Stimulus
+
+A stimulus is material (a scenario, data, code or an image) that several questions use. Instead of one
+exam.net question with parts (a), (b), (c) sharing a single rubric, each question keeps its own marks,
+rubric and sample answer:
+
+```json
+{
+  "question_type": "stimulus",
+  "stimulus_text": "A school's parent portal uses the password reset process shown below.\n[[image:reset]]",
+  "images": { "reset": { "file": "images/reset.png", "alt": "Password reset flowchart" } },
+  "questions": [
+    { "question_type": "long_answer", "question_text": "Identify TWO flaws in this process.", "mark": { "points": 2 } },
+    { "question_type": "long_answer", "question_text": "Describe a redesign that fixes both flaws you identified in part a).", "mark": { "points": 2 } }
+  ]
+}
+```
+
+In exam.net this becomes one numbered question:
+
+1. an **information block** with "Use the following information to answer parts a) and b)." ("part a)",
+   "parts a) and b)", or "parts a) to c)" and so on), then the stimulus between shaded **START OF STIMULUS** and **END OF STIMULUS** bars;
+2. each question added with the information block's **Subquestion** button, which exam.net labels a), b), c).
+
+Moving or deleting the question in exam.net moves or deletes all its parts. The handler is
+`examnet/handlers/stimulus.py`. The app records which exam.net question the information block created
+(`remember_group_question`) and adds each part to that question (`click_add_subquestion`).
+
+`--start-index` counts items in run order: a stimulus is its information block followed by one item per
+question. A run can't resume in the middle of a stimulus, since its parts must be added to the information
+block created in the same run.
+
 ### Images
 
-Any question type can have images in its question text (not in options, pairs, gaps or answers). Put a
+Any question type can have images in its question text (a stimulus has them in `stimulus_text`) (not in options, pairs, gaps or answers). Put a
 marker on its own line where each image goes and list the files in `images`:
 
 ```json
@@ -347,7 +388,11 @@ questions from the original package with `--start-index` instead.
   * `examnet/handlers/multiple_choice.py` (multiple choice)
   * `examnet/handlers/fill_gaps.py` (fill gaps)
   * `examnet/long_answer_probe.py` (long answer and list match controls)
+  * `examnet/handlers/stimulus.py` and `click_add_subquestion` in `examnet/automator.py` (stimulus)
 * **Non-Interactive Failures**: If `--non-interactive` fails with setup/login readiness errors, run once in interactive mode first.
+* **"Browser is not ready"**: the app needs a **Create question** button (or an open question-type chooser) on
+  the exam page. On a new exam, choose **Use question types** first. The app never navigates away from an
+  exam.net page; it only opens exam.net when the tab is on another site.
 
 ## Adding Question Types
 
